@@ -7,6 +7,29 @@ class BotCommands(commands.Cog):
 
     def __init__(self, bot):
         self.bot = bot
+        self.webhooks = {}
+
+    async def get_webhook(self, channel):
+
+        if channel.id in self.webhooks:
+            return self.webhooks[channel.id]
+
+        webhooks = await channel.webhooks()
+
+        webhook = discord.utils.get(
+            webhooks,
+            name="ForcedTalk",
+            user=self.bot.user
+        )
+
+        if webhook is None:
+            webhook = await channel.create_webhook(
+                name="ForcedTalk"
+            )
+
+        self.webhooks[channel.id] = webhook
+
+        return webhook
 
     @app_commands.command(
         name="forcedtalk",
@@ -27,52 +50,55 @@ class BotCommands(commands.Cog):
         channel = interaction.channel
 
         if not isinstance(channel, discord.TextChannel):
+
             await interaction.response.send_message(
                 "Use this command in a text channel.",
                 ephemeral=True
             )
+
             return
 
         if not message.strip() or len(message) > 2000:
+
             await interaction.response.send_message(
                 "Enter a message between 1 and 2000 characters.",
                 ephemeral=True
             )
+
             return
 
         await interaction.response.defer(ephemeral=True)
 
+        avatar = user.display_avatar.with_static_format(
+            "png"
+        ).with_size(256)
+
+        username = f"{user.display_name[:65]} [ForcedTalk]"
+
         try:
 
-            webhooks = await channel.webhooks()
+            for attempt in range(2):
 
-            webhook = discord.utils.get(
-                webhooks,
-                name="ForcedTalk",
-                user=self.bot.user
-            )
+                webhook = await self.get_webhook(channel)
 
-            if webhook is None:
-                webhook = await channel.create_webhook(
-                    name="ForcedTalk"
-                )
+                try:
 
-            attribution = discord.Embed(
-                description=(
-                    "Simulated message via ForcedTalk\n"
-                    f"Requested by {interaction.user.display_name}"
-                ),
-                color=0x808080
-            )
+                    await webhook.send(
+                        content=message,
+                        username=username,
+                        avatar_url=str(avatar.url),
+                        allowed_mentions=discord.AllowedMentions.none(),
+                        wait=True
+                    )
 
-            await webhook.send(
-                content=message,
-                username=user.display_name[:80],
-                avatar_url=str(user.display_avatar.url),
-                embed=attribution,
-                allowed_mentions=discord.AllowedMentions.none(),
-                wait=True
-            )
+                    break
+
+                except discord.NotFound:
+
+                    self.webhooks.pop(channel.id, None)
+
+                    if attempt == 1:
+                        raise
 
             await interaction.followup.send(
                 "Message sent!",
@@ -82,7 +108,7 @@ class BotCommands(commands.Cog):
         except discord.Forbidden:
 
             await interaction.followup.send(
-                "I need Manage Webhooks and Send Messages permissions.",
+                "Missing webhook permissions.",
                 ephemeral=True
             )
 
