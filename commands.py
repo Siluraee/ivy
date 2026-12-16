@@ -73,7 +73,7 @@ class BotCommands(commands.Cog):
             "png"
         ).with_size(256)
 
-        username = f"{user.display_name[:65]} [ForcedTalk]"
+        username = user.display_name[:80]
 
         try:
 
